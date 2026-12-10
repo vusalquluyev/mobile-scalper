@@ -4,12 +4,10 @@
     "name": "Mobile Scalper",
     "slug": "mobile-scalper",
     "version": "0.1.0",
-    "orientation": "portrait",
     "owner": "vusalquliyevs-team",
     "android": {
       "package": "com.mobile.scalper.demo"
     },
-    "userInterfaceStyle": "dark",
     "extra": {
       "eas": {
         "projectId": "52d56b8e-c38b-4e74-9e14-5aacdd0c348a"

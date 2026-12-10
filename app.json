@@ -1,10 +1,8 @@
-
 {
   "expo": {
     "name": "Mobile Scalper",
     "slug": "mobile-scalper",
     "version": "0.1.0",
-    "owner": "vusalquliyevs-team",
     "android": {
       "package": "com.mobile.scalper.demo"
     },

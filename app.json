@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Mobile Scalper",
+    "slug": "mobile-scalper-demo",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "android": {"package": "com.mobile.scalper.demo"},
+    "userInterfaceStyle": "dark"
+  }
+}

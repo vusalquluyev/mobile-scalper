@@ -1,10 +1,19 @@
+
 {
   "expo": {
     "name": "Mobile Scalper",
-    "slug": "mobile-scalper-demo",
+    "slug": "mobile-scalper",
     "version": "0.1.0",
     "orientation": "portrait",
-    "android": {"package": "com.mobile.scalper.demo"},
-    "userInterfaceStyle": "dark"
+    "owner": "vusalquliyevs-team",
+    "android": {
+      "package": "com.mobile.scalper.demo"
+    },
+    "userInterfaceStyle": "dark",
+    "extra": {
+      "eas": {
+        "projectId": "90bc0ef5-8d43-4f12-9dc3-14b3dceec760"
+      }
+    }
   }
 }

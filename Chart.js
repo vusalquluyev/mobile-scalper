@@ -40,7 +40,8 @@ export default function Chart({ symbol, chart, quote, period, setPeriod, status,
 
   const prices = latest && quote ? [Number(quote.bid), Number(quote.ask)].filter(Number.isFinite) : [];
   const levels = latest ? positions.filter(p=>p.instrument===symbol).flatMap(p=>[{price:Number(p.open_price),label:(p.direction||"").toUpperCase()+" "+p.volume+" lot",color:p.direction==="buy"?"#35d399":"#ef6464",key:p.position_id+"-entry"},{price:Number(p.stop_loss_price),label:"SL",color:"#f5a623",key:p.position_id+"-sl"}]).filter(p=>Number.isFinite(p.price)&&p.price>0) : [];
-  const high = Math.max(...shown.map(bar => bar.high), ...prices,...levels.map(p=>p.price));
+  const averages = shown.map((bar,i)=>{const index=end-shown.length+i; if(index<49)return null;const price=bars.slice(index-49,index+1).reduce((sum,b)=>sum+Number(b.close),0)/50;return Number.isFinite(price)?price:null;});
+  const high = Math.max(...shown.map(bar => bar.high), ...prices,...levels.map(p=>p.price),...averages.filter(v=>v!==null));
   const low = Math.min(...shown.map(bar => bar.low), ...prices,...levels.map(p=>p.price));
   const range = Math.max(high - low, 0.001);
   const plot = size.height - 26;
@@ -62,7 +63,7 @@ export default function Chart({ symbol, chart, quote, period, setPeriod, status,
         <Control label="→" onPress={() => move(1)} disabled={latest} />
         <Control label="Ən yeni" onPress={() => setEdge(null)} disabled={latest} />
       </View>
-      <Text style={s.meta}>{symbol} · BID · {bars.length} şam · {chart?.historyCount ?? 0} tarixi</Text>
+      <Text style={s.meta}>{symbol} · SMA 50 (sarı) · BID · {bars.length} şam · {chart?.historyCount ?? 0} tarixi</Text>
       {!!(status || chart?.historyError) && <Text style={s.meta}>{status || chart.historyError}</Text>}
       {shown.length ? (
         <>
@@ -82,6 +83,7 @@ export default function Chart({ symbol, chart, quote, period, setPeriod, status,
                 );
               })}
               {prices.map((price, index) => <View key={index} style={[s.line, { top: y(price), backgroundColor: index ? "#ef6464" : "#58b9ff" }]} />)}
+              {averages.map((price,i)=>{if(i===0||price===null||averages[i-1]===null)return null;const dx=size.width/zoom,dy=y(price)-y(averages[i-1]);return <View pointerEvents="none" key={"ma"+i} style={{position:"absolute",backgroundColor:"#f4d03f",height:2,width:Math.hypot(dx,dy),left:size.width-(shown.length-i+0.5)*dx+(dx-Math.hypot(dx,dy))/2,top:(y(price)+y(averages[i-1]))/2,transform:[{rotate:Math.atan2(dy,dx)+"rad"}]}}/>;})}
               {levels.map(p=><View pointerEvents="none" key={p.key} style={[s.line,{top:y(p.price),height:2,backgroundColor:p.color}]}><Text style={{position:"absolute",right:2,bottom:2,color:p.color,fontSize:10,fontWeight:"bold",backgroundColor:"#0b1423"}}>{p.label} · {p.price.toFixed(3)}</Text></View>)}
             </View>
             <View style={s.axis}>

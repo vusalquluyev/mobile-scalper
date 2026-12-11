@@ -5,7 +5,8 @@ function failure(status, message) {
 }
 
 function httpsOrigin(value) {
-  const url = new URL(value);
+  let url;
+  try { url = new URL(String(value || "").trim()); } catch { throw failure(503, "Exness API ünvanının formatı yanlışdır."); }
   if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw failure(502, "Exness HTTPS ünvanı düzgün deyil.");
   }
@@ -56,10 +57,18 @@ function signedHeaders(path, method = "GET", body = "", idempotencyKey = "") {
 
 async function request(host, path, { method = "GET", data, key } = {}) {
   const body = data === undefined ? "" : JSON.stringify(data);
-  const headers = signedHeaders(path, method, body, key);
-  const response = await fetch(host + path, {
+  let headers;
+  try { headers = signedHeaders(path, method, body, key); } catch (error) { if (error.status) throw error; throw failure(503, "Exness imzalama açarının formatını yoxlayın (EXN_PRIVATE_KEY)."); }
+  let response;
+  try { response = await fetch(host + path, {
     method, headers, body: body || undefined, redirect: "error", signal: AbortSignal.timeout(12000),
-  });
+  }); } catch (error) {
+    const stage = path.startsWith("/v1/trading/access-point?") ? "Access Point" : "Exness API";
+    const code = error.cause?.code;
+    const reason = error.name === "TimeoutError" ? "TIMEOUT" : ["ENOTFOUND","EAI_AGAIN","ECONNREFUSED","ECONNRESET","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","CERT_HAS_EXPIRED","UNABLE_TO_VERIFY_LEAF_SIGNATURE"].includes(code) ? code : "NETWORK_ERROR";
+    console.error("Exness connection:", stage, reason);
+    throw failure(502, stage + ": " + reason + (method !== "GET" ? ". Mövqeləri və tarixçəni yoxlayın." : ""));
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
     const code = [result?.error_message, result?.error_code].find(value => typeof value === "string" && /^[A-Z][A-Z_0-9]{2,90}$/.test(value));

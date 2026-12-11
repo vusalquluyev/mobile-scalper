@@ -59,6 +59,10 @@ export function Trading({ session, Card, Field, Btn, Value, styles }) {
   const [historyError, setHistoryError] = useState("");
   const [botState, setBotState] = useState(null);
   const [botNotice, setBotNotice] = useState("");
+  const [botPeriod,setBotPeriod]=useState("1");
+  const [botLot,setBotLot]=useState("0.01");
+  const [botBuffer,setBotBuffer]=useState("0.20");
+  useEffect(()=>{let active=true;const poll=()=>apiRequest(session,"/bot").then(d=>{if(active)setBotState(d);}).catch(()=>{});const timer=setInterval(poll,5000);return()=>{active=false;clearInterval(timer);};},[session]);
 
   const refreshPositions = useCallback(async signal => {
     try {
@@ -166,8 +170,8 @@ export function Trading({ session, Card, Field, Btn, Value, styles }) {
 
   async function setBot(action) {
     try {
-      setBotState(await apiRequest(session, "/bot/" + action, { body: {} }));
-      setBotNotice("Bot dayandırılıb.");
+      setBotState(await apiRequest(session, "/bot/" + action, { body: action==="start"?{period:Number(botPeriod),lot:botLot.replace(",","."),buffer:Number(botBuffer.replace(",","."))}:{} }));
+      setBotNotice(action==="start"?"Bot başladıldı.":"Bot dayandırılıb.");
     } catch (error) { setBotNotice(error.message); }
   }
 
@@ -222,9 +226,13 @@ export function Trading({ session, Card, Field, Btn, Value, styles }) {
       </Card>
 
       <Card title="Avtomatik bot">
-        <Text style={styles.small}>{botState?.running ? "İşləyir" : "Dayanıb"} · Təsdiqlənmiş strategiya yoxdur.</Text>
+        <Text style={styles.small}>{botState?.running ? "İşləyir" : "Dayanıb"} · SMA 50 · {botState?.notice}</Text>
+        <Field label="Interval (1, 5, 15, 30, 60, 240 dəqiqə)" value={botPeriod} onChangeText={setBotPeriod} keyboardType="numeric"/>
+        <Field label="Bot lotu" value={botLot} onChangeText={setBotLot} keyboardType="decimal-pad"/>
+        <Field label="MA-dan SL məsafəsi (USD)" value={botBuffer} onChangeText={setBotBuffer} keyboardType="decimal-pad"/>
+        <Text style={styles.small}>STOP yeni əmrləri dayandırır; mövcud mövqeni bağlamır. Server yenidən başladıqda bot dayanır.</Text>
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}><Btn title="START · Başlat" onPress={() => setBot("start")} disabled={!botState?.strategyConfigured} /></View>
+          <View style={{ flex: 1 }}><Btn title="START · Başlat" onPress={() => setBot("start")} disabled={!botState?.strategyConfigured || botState?.running} /></View>
           <View style={{ flex: 1 }}><Btn title="STOP · Dayandır" onPress={() => setBot("stop")} disabled={!botState} /></View>
         </View>
         {!!botNotice && <Text style={styles.notice}>{botNotice}</Text>}

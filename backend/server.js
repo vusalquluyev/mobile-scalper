@@ -219,17 +219,62 @@ app.get("/api/exness/operations/:id", route(async (req, res) => {
   res.json(market.operation(req.params.id) || await request(host, trading(id) + "/operations/" + req.params.id));
 }));
 
-app.get("/api/exness/bot", route(async (_req, res) => {
-  await verifyDemo();
-  res.json({ running: false, strategyConfigured: false });
-}));
-app.post("/api/exness/bot/start", route(async () => {
+const bot = {running:false,strategyConfigured:true,period:1,lot:"0.01",buffer:0.20,notice:"Dayanıb"};
+let botTimer, botBusy=false, generation=0;
+async function botTick(g) {
+  if (!bot.running || g!==generation || botBusy || submitting) return;
+  botBusy=true; submitting=true;
+  try {
+    const {id,host}=await demoAccount();
+    market.start({id,host});
+    const {positions}=await snapshot({id,host});
+    if(positions.length){bot.notice="Mövqenin bağlanması gözlənilir";return;}
+    const history=await historical.get(bot.period)();
+    const bars=market.chart(bot.period,history).filter(b=>b.time+bot.period*60000<=Date.now()).slice(-50);
+    if(bars.length!==50)throw Error("50 bağlı şam gözlənilir");
+    const ma=bars.reduce((s,b)=>s+Number(b.close),0)/50;
+    const tick=market.live().ticks;
+    const bid=Number(tick.data?.bid),ask=Number(tick.data?.ask);
+    if(tick.status!=="live" || Date.now()-tick.updatedAt>15000 || !(ask>=bid && bid>0 && Number.isFinite(ma)))throw Error("Təzə qiymət gözlənilir");
+    const side=bid>ma?"buy":ask<ma?"sell":null;
+    if(!side)return;
+    const info=await conditionsFor();
+    const v=Number(bot.lot),step=Number(info.volume_step),digits=info.point_digits;
+    if(!(step>0 && v>=Number(info.volume_min) && v<=Number(info.volume_max) && Math.abs(v/step-Math.round(v/step))<1e-8 && Number.isInteger(digits) && digits>=0 && digits<=10))throw Error("Lot və ya qiymət dəqiqliyi uyğun deyil");
+    const sl=(ma+(side==="buy"?-bot.buffer:bot.buffer)).toFixed(digits);
+    if(!(Number(sl)>0 && (side==="buy"?Number(sl)<bid:Number(sl)>ask)))throw Error("SL uyğun deyil");
+    const data={instrument:symbol,side,volume:bot.lot,stop_loss_price:sl};
+    if(info.exec_mode==="instant")data.price=(side==="buy"?ask:bid).toFixed(digits);
+    else if(info.exec_mode!=="market")throw Error("İcra rejimi uyğun deyil");
+    if(!bot.running||g!==generation)return;
+    // Stop on ambiguous execution rather than risk a duplicate order.
+    const ack=acknowledgement(await request(host,trading(id)+"/positions",{method:"POST",data,key:crypto.randomUUID()}));
+    bot.notice="Əmr qəbul edildi: "+ack.operation_id;
+    let confirmed=false;
+    for(let i=0;i<12;i++){
+      await new Promise(r=>setTimeout(r,2500));
+      const op=market.operation(ack.operation_id)||await request(host,trading(id)+"/operations/"+ack.operation_id);
+      if(op.status==="confirmed"){confirmed=true;break;}
+      if(["failed","rejected"].includes(op.status))throw Error("Əmr rədd edildi");
+    }
+    if(!confirmed)throw Error("İcra təsdiqlənmədi; mövqeləri yoxlayın");
+  }catch(e){bot.running=false;clearInterval(botTimer);bot.notice=e.message||"Bot xətası";}
+  finally{botBusy=false;submitting=false;}
+}
+app.get("/api/exness/bot",route(async(_req,res)=>{await verifyDemo();res.json(bot);}));
+app.post("/api/exness/bot/start",route(async(req,res)=>{
   await demoAccount();
-  throw failure(409, "Təsdiqlənmiş strategiya olmadığı üçün bot başlatılmadı.");
+  if(botBusy||submitting)throw failure(409,"Əvvəlki əməliyyat tamamlanmayıb");
+  if(bot.running)return res.json(bot);
+  const period=Number(req.body?.period??1),lot=decimal(req.body?.lot??"0.01","Lot"),buffer=Number(req.body?.buffer??0.2);
+  if(!periods.has(period)||!Number.isFinite(buffer)||buffer<=0)throw failure(400,"Parametrlər düzgün deyil");
+  Object.assign(bot,{running:true,period,lot,buffer,notice:"MA 50 izlənilir"});
+  const g=++generation;
+  botTimer=setInterval(()=>botTick(g),5000);
+  res.json(bot);
 }));
-app.post("/api/exness/bot/stop", route(async (_req, res) => {
-  await verifyDemo();
-  res.json({ running: false, strategyConfigured: false });
+app.post("/api/exness/bot/stop",route(async(_req,res)=>{
+  bot.running=false;++generation;clearInterval(botTimer);bot.notice="Dayanıb";res.json(bot);
 }));
 
 app.use((error, _req, res, _next) => {

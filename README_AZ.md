@@ -1,18 +1,26 @@
-# Mobile Scalper — Android başlanğıc prototipi
+# Mobile Scalper — Exness Demo read-only
 
-Bu layihə yalnız UI/iş axını prototipidir. Real broker bağlantısı və real sifariş göndərilməsi YOXDUR.
+Layihəyə Exness Trading API üçün yalnız oxuma icazəli backend əlavə edilib. Sifariş açmaq, dəyişmək, ləğv etmək və mövqe bağlamaq endpoint-ləri yoxdur.
 
-## Başlatmaq
-1. Node.js LTS quraşdırın.
-2. Layihə qovluğunda `npm install` icra edin.
-3. `npx expo start` icra edin.
-4. Expo Go ilə QR kodu oxudaraq ekranda prototipi yoxlayın.
+## Arxitektura
+- Android tətbiqi HTTPS vasitəsilə backend-ə və tətbiq tokeninə müraciət edir.
+- Backend Exness private signing key ilə Ed25519 imzası yaradır.
+- Backend Key Management DNS widget-indəki Gateway host vasitəsilə hesabın Access Point ünvanını tapır.
+- Hesab parametrləri yalnız GET /v1/configuration/accounts/{account_id}/account ilə oxunur.
 
-## Növbəti mühəndislik mərhələsi
-- Exness API-yə uyğunluq və hesabın API üçün uyğunluğunu yoxlamaq.
-- XM üçün rəsmi, icazəli ticarət interfeysini təsdiqləmək.
-- Serverdə təhlükəsiz token saxlama və Android Keystore inteqrasiyası.
-- Real qiymət axını, sifarişlərin icrası, reconnect, audit log.
-- Demo hesabda broker tərəfindən verilən test imkanları ilə sınaq.
+## Backend yerləşdirmə
+1. Render-də yeni Web Service yaradın; repoda olan render.yaml blueprint-dən istifadə etmək olar.
+2. backend/.env.example-dəki beş dəyişəni hostun Environment Variables bölməsində qurun. EXN_DISCOVERY_BASE_URL üçün Exness Key Management səhifəsində DNS widget-ində göstərilən Gateway hostunu dəqiq köçürün.
+3. APP_ACCESS_TOKEN üçün uzun təsadüfi token yaradın. Exness private key-i bu token kimi istifadə etməyin.
+4. Deploy edin və https://SERVER/health ünvanının ok:true qaytardığını yoxlayın.
 
-Heç bir MT5 parolu və ya API sirri bu prototipə daxil edilməməlidir.
+## Android tətbiqi
+Tətbiqdə HTTPS server ünvanını və APP_ACCESS_TOKEN dəyərini daxil edin, sonra Exness Demo hesabına qoşul düyməsinə basın.
+
+## Təhlükəsizlik
+- Exness private key-i APK-ya, GitHub-a, şəkilə və ya söhbətə qoymayın.
+- Real .env faylını Git-ə əlavə etməyin.
+- Yalnız demo hesabına məhdudlaşdırılmış API açarından istifadə edin.
+- Bu versiya read-only-dir; ticarət əməliyyatı göndərən marşrut yoxdur.
+
+Backend şəxsi Exness məlumatları və Gateway hostu hostun gizli environment dəyişənləri ilə qurulmadan qoşulmayacaq.

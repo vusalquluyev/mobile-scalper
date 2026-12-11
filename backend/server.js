@@ -7,6 +7,15 @@ async function liveHost(id){
  if(!discoveryPromise)discoveryPromise=exnessGet(process.env.EXN_DISCOVERY_BASE_URL,"/v1/trading/access-point?account_id="+encodeURIComponent(id)).then(d=>{if(!/^https:\/\//i.test(d.access_point||""))throw Error("Invalid access point");return accessPoint=d.access_point.replace(/\/$/,"")}).finally(()=>{discoveryPromise=null});
  return discoveryPromise;
 }
+const periods=[1,5,15,30,60,240];
+const candles=Object.fromEntries(periods.map(p=>[p,[]]));
+function recordTick(v){
+ const price=Number(v.bid);if(!Number.isFinite(price)||price<=0)return;
+ const t=Date.parse(v.timestamp)||Date.now();
+ for(const p of periods){const list=candles[p],time=Math.floor(t/(p*60000))*p*60000;const last=list[list.length-1];if(last&&time<last.time)continue;if(last&&last.time===time){last.high=Math.max(last.high,price);last.low=Math.min(last.low,price);last.close=price;}else{list.push({time,open:price,high:price,low:price,close:price});if(list.length>200)list.shift();}}
+}
+app.get("/api/exness/candles",auth,(req,res)=>{const p=Number(req.query.period);if(!periods.includes(p))return res.status(400).json({error:"Invalid period"});res.json({symbol:"XAUUSD",period:p,source:"live-bid",status:streams.ticks.status,candles:candles[p]});});
+
 function startStream(kind,host,id){
  const s=streams[kind];if(s.socket||s.timer)return;
  const path="/v1/server-events/accounts/"+id+"/ws/"+(kind==="ticks"?"ticks":"events");
@@ -14,7 +23,7 @@ function startStream(kind,host,id){
  const ws=new WebSocket(host.replace(/^https:/,"wss:")+path,s.protocol?[s.protocol]:[],{headers:headers(path),handshakeTimeout:15000});s.socket=ws;
  ws.on("upgrade",response=>{const protocol=response.headers["sec-websocket-protocol"];if(!s.protocol&&typeof protocol==="string"&&/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(protocol)){s.protocol=protocol;console.log("WebSocket negotiated protocol",kind,protocol);}});
  ws.on("open",()=>{s.lastError=null;s.status="subscribed";for(const event of kind==="ticks"?["ticks"]:["transactions","account_state"])ws.send(JSON.stringify({id:event+"-1",subscribe:{event,...(event==="ticks"?{instruments:["XAUUSD"]}:{})}}));});
- ws.on("message",raw=>{try{const m=JSON.parse(raw.toString());if(kind==="account"){const a=m.payload?.account_state;if(a&&a.balance!=null&&a.equity!=null&&a.used_margin!=null){s.data=a;s.updatedAt=Date.now();s.status="live";s.retry=0;}}else{const walk=v=>{if(!v||typeof v!=="object")return;if(v.instrument==="XAUUSD"&&v.bid!=null&&v.ask!=null){s.data={bid:v.bid,ask:v.ask};s.updatedAt=Date.parse(v.timestamp)||Date.now();s.status="live";s.retry=0;}else Object.values(v).forEach(walk)};walk(m);}}catch{}});
+ ws.on("message",raw=>{try{const m=JSON.parse(raw.toString());if(kind==="account"){const a=m.payload?.account_state;if(a&&a.balance!=null&&a.equity!=null&&a.used_margin!=null){s.data=a;s.updatedAt=Date.now();s.status="live";s.retry=0;}}else{const walk=v=>{if(!v||typeof v!=="object")return;if(v.instrument==="XAUUSD"&&v.bid!=null&&v.ask!=null){recordTick(v);s.data={bid:v.bid,ask:v.ask};s.updatedAt=Date.parse(v.timestamp)||Date.now();s.status="live";s.retry=0;}else Object.values(v).forEach(walk)};walk(m);}}catch{}});
  ws.on("error",e=>{s.status="error";s.lastError=String(e.message).slice(0,180);console.error("WebSocket",kind,s.lastError);});
  ws.on("close",(code)=>{console.error("WebSocket closed",kind,code);s.socket=null;s.status="disconnected: "+(s.lastError||("code "+code));s.data=null;s.retry=(s.retry||0)+1;s.timer=setTimeout(()=>{s.timer=null;startStream(kind,host,id)},Math.min(60000,1000*2**Math.min(s.retry,6)));});
 }

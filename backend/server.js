@@ -12,10 +12,10 @@ function startStream(kind,host,id){
  const path="/v1/server-events/accounts/"+id+"/ws/"+(kind==="ticks"?"ticks":"events");
  s.status="connecting";
  const ws=new WebSocket(host.replace(/^https:/,"wss:")+path,{headers:headers(path),handshakeTimeout:15000});s.socket=ws;
- ws.on("open",()=>{s.status="subscribed";for(const event of kind==="ticks"?["ticks"]:["transactions","account_state"])ws.send(JSON.stringify({id:event+"-1",subscribe:{event,...(event==="ticks"?{instruments:["XAUUSD"]}:{})}}));});
+ ws.on("open",()=>{s.lastError=null;s.status="subscribed";for(const event of kind==="ticks"?["ticks"]:["transactions","account_state"])ws.send(JSON.stringify({id:event+"-1",subscribe:{event,...(event==="ticks"?{instruments:["XAUUSD"]}:{})}}));});
  ws.on("message",raw=>{try{const m=JSON.parse(raw.toString());if(kind==="account"){const a=m.payload?.account_state;if(a&&a.balance!=null&&a.equity!=null&&a.used_margin!=null){s.data=a;s.updatedAt=Date.now();s.status="live";s.retry=0;}}else{const walk=v=>{if(!v||typeof v!=="object")return;if(v.bid!=null&&v.ask!=null){s.data={bid:v.bid,ask:v.ask};s.updatedAt=Date.now();s.status="live";s.retry=0;}else Object.values(v).forEach(walk)};walk(m);}}catch{}});
- ws.on("error",()=>{s.status="error";});
- ws.on("close",()=>{s.socket=null;s.status="disconnected";s.data=null;s.retry=(s.retry||0)+1;s.timer=setTimeout(()=>{s.timer=null;startStream(kind,host,id)},Math.min(60000,1000*2**Math.min(s.retry,6)));});
+ ws.on("error",e=>{s.status="error";s.lastError=String(e.message).slice(0,180);console.error("WebSocket",kind,s.lastError);});
+ ws.on("close",(code)=>{console.error("WebSocket closed",kind,code);s.socket=null;s.status="disconnected: "+(s.lastError||("code "+code));s.data=null;s.retry=(s.retry||0)+1;s.timer=setTimeout(()=>{s.timer=null;startStream(kind,host,id)},Math.min(60000,1000*2**Math.min(s.retry,6)));});
 }
 app.get("/api/exness/live",auth,async(_q,res)=>{try{const id=String(process.env.EXN_ACCOUNT_ID||"");if(!/^\d{1,20}$/.test(id))throw Error("Invalid account ID");const host=await liveHost(id);startStream("account",host,id);startStream("ticks",host,id);const view=s=>({status:s.status,data:s.data,updatedAt:s.updatedAt||null});res.json({ok:true,mode:"read-only",account:view(streams.account),ticks:view(streams.ticks)});}catch(e){res.status(502).json({error:e.message});}});
 

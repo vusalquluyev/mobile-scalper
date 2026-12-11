@@ -4,8 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import React, { useState, useEffect } from "react";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 
-const DEFAULT_SERVER = "https://mobile-scalper-api.onrender.com";
-const TRUSTED_SERVER = (process.env.EXPO_PUBLIC_SCALPER_API_URL || DEFAULT_SERVER).replace(/\/+$/, "");
+const TRUSTED_SERVER = "https://mobile-scalper-exness-v4.onrender.com";
 const streamLabels = { idle: "Gözlənilir", connecting: "Qoşulur", subscribed: "Abunə aktivdir", live: "Canlı", disconnected: "Bağlantı kəsilib", error: "Axın xətası" };
 
 const Card = ({ title, children }) => (

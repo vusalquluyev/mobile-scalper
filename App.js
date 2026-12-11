@@ -54,6 +54,8 @@ export default function App() {
 
   const [session,setSession]=useState(null);
   const [period,setPeriod]=useState(1);
+  const [chartPositions,setChartPositions]=useState([]);
+  useEffect(()=>{setChartPositions([]);if(!session)return;const controller=new AbortController();let timer;async function poll(){try{const d=await apiRequest(session,"/positions",{signal:controller.signal});if(!controller.signal.aborted)setChartPositions(Array.isArray(d.positions)?d.positions:[]);}catch{if(!controller.signal.aborted)setChartPositions([]);}finally{if(!controller.signal.aborted)timer=setTimeout(poll,5000);}}poll();return()=>{controller.abort();clearTimeout(timer);};},[session]);
   const [chart, setChart] = useState(null);
   const [chartStatus,setChartStatus]=useState("");
   useEffect(()=>{
@@ -187,7 +189,7 @@ export default function App() {
         {session ? <>
         <Card title="Şam qrafiki">
           <Chart symbol={session.symbol} key={session.base} chart={chart} quote={live?.ticks?.status === "live" ? q : null}
-            period={period} setPeriod={setPeriod} status={chartStatus} />
+            period={period} setPeriod={setPeriod} status={chartStatus} positions={chartPositions} />
         </Card>
         <Card title="Canlı hesab məlumatları">
           <Value label="Axın statusu" value={streamLabels[live?.account?.status] || "Gözlənilir"} />

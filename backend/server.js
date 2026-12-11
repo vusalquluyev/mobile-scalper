@@ -11,9 +11,10 @@ function startStream(kind,host,id){
  const s=streams[kind];if(s.socket||s.timer)return;
  const path="/v1/server-events/accounts/"+id+"/ws/"+(kind==="ticks"?"ticks":"events");
  s.status="connecting";
- const ws=new WebSocket(host.replace(/^https:/,"wss:")+path,{headers:headers(path),handshakeTimeout:15000});s.socket=ws;
+ const ws=new WebSocket(host.replace(/^https:/,"wss:")+path,s.protocol?[s.protocol]:[],{headers:headers(path),handshakeTimeout:15000});s.socket=ws;
+ ws.on("upgrade",response=>{const protocol=response.headers["sec-websocket-protocol"];if(!s.protocol&&typeof protocol==="string"&&/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(protocol)){s.protocol=protocol;console.log("WebSocket negotiated protocol",kind,protocol);}});
  ws.on("open",()=>{s.lastError=null;s.status="subscribed";for(const event of kind==="ticks"?["ticks"]:["transactions","account_state"])ws.send(JSON.stringify({id:event+"-1",subscribe:{event,...(event==="ticks"?{instruments:["XAUUSD"]}:{})}}));});
- ws.on("message",raw=>{try{const m=JSON.parse(raw.toString());if(kind==="account"){const a=m.payload?.account_state;if(a&&a.balance!=null&&a.equity!=null&&a.used_margin!=null){s.data=a;s.updatedAt=Date.now();s.status="live";s.retry=0;}}else{const walk=v=>{if(!v||typeof v!=="object")return;if(v.bid!=null&&v.ask!=null){s.data={bid:v.bid,ask:v.ask};s.updatedAt=Date.now();s.status="live";s.retry=0;}else Object.values(v).forEach(walk)};walk(m);}}catch{}});
+ ws.on("message",raw=>{try{const m=JSON.parse(raw.toString());if(kind==="account"){const a=m.payload?.account_state;if(a&&a.balance!=null&&a.equity!=null&&a.used_margin!=null){s.data=a;s.updatedAt=Date.now();s.status="live";s.retry=0;}}else{const walk=v=>{if(!v||typeof v!=="object")return;if(v.instrument==="XAUUSD"&&v.bid!=null&&v.ask!=null){s.data={bid:v.bid,ask:v.ask};s.updatedAt=Date.parse(v.timestamp)||Date.now();s.status="live";s.retry=0;}else Object.values(v).forEach(walk)};walk(m);}}catch{}});
  ws.on("error",e=>{s.status="error";s.lastError=String(e.message).slice(0,180);console.error("WebSocket",kind,s.lastError);});
  ws.on("close",(code)=>{console.error("WebSocket closed",kind,code);s.socket=null;s.status="disconnected: "+(s.lastError||("code "+code));s.data=null;s.retry=(s.retry||0)+1;s.timer=setTimeout(()=>{s.timer=null;startStream(kind,host,id)},Math.min(60000,1000*2**Math.min(s.retry,6)));});
 }

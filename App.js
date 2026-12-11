@@ -1,3 +1,4 @@
+import * as SecureStore from "expo-secure-store";
 import React, { useState, useEffect } from "react";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 
@@ -42,6 +43,7 @@ export default function App() {
   const [apiUrl, setApiUrl] = useState("https://mobile-scalper-api.onrender.com");
   const [appToken, setAppToken] = useState("");
   const [loading, setLoading] = useState(false);
+  const [restoring,setRestoring]=useState(true);
   const [account, setAccount] = useState(null);
   const [notice, setNotice] = useState("Exness Demo server bağlantısı hələ qurulmayıb.");
 
@@ -64,14 +66,14 @@ export default function App() {
     }
     poll();return()=>{active=false;clearTimeout(timer);controller?.abort();};
   },[session]);
-  const connect = async () => {
+  const connect = async (url=apiUrl,token=appToken) => {
     setSession(null);setLive(null);setLiveError("");
-    const base = apiUrl.trim().replace(/\/+$/, "");
-    if (!/^https:\/\//i.test(base)) {
-      setNotice("Server ünvanı https:// ilə başlamalıdır.");
+    const base = url.trim().replace(/\/+$/, "");
+    if (base !== "https://mobile-scalper-api.onrender.com") {
+      setNotice("Yalnız təsdiqlənmiş Mobile Scalper serverinə qoşulmaq olar.");
       return;
     }
-    if (!appToken.trim()) {
+    if (!token.trim()) {
       setNotice("Server giriş tokenini daxil edin.");
       return;
     }
@@ -82,7 +84,7 @@ export default function App() {
     try {
       const response = await fetch(base + "/api/exness/account", {
         method: "GET",
-        headers: { "X-App-Token": appToken.trim(), "Accept": "application/json" }
+        headers: { "X-App-Token": token.trim(), "Accept": "application/json" }
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -90,7 +92,8 @@ export default function App() {
       }
       if (!data.account) throw new Error("Server hesab məlumatı qaytarmadı.");
       setAccount(data.account);
-      setSession({base,token:appToken.trim()});
+      setSession({base,token:token.trim()});
+      try { await SecureStore.setItemAsync("scalper.session",JSON.stringify({base,token:token.trim()})); } catch { setNotice("Qoşuldu, lakin token yadda saxlanmadı."); return; }
       setNotice("Exness Demo hesabından məlumat uğurla oxundu. Yalnız oxuma rejimi aktivdir.");
     } catch (error) {
       setNotice(error.message || "Bağlantı alınmadı. Server ünvanını və server vəziyyətini yoxlayın.");
@@ -99,6 +102,19 @@ export default function App() {
     }
   };
 
+  useEffect(()=>{
+    (async()=>{
+      try {
+        const raw=await SecureStore.getItemAsync("scalper.session");
+        if(raw){const saved=JSON.parse(raw);if(saved.base==="https://mobile-scalper-api.onrender.com"&&typeof saved.token==="string"){setApiUrl(saved.base);setAppToken(saved.token);await connect(saved.base,saved.token);}}
+      } catch {setNotice("Saxlanmış giriş oxunmadı.");}
+      finally{setRestoring(false);}
+    })();
+  },[]);
+  const forget=async()=>{
+    try{await SecureStore.deleteItemAsync("scalper.session");setSession(null);setLive(null);setAccount(null);setAppToken("");setNotice("Saxlanmış giriş silindi.");}
+    catch{setNotice("Giriş məlumatı silinə bilmədi.");}
+  };
   const settings = account?.settings || {};
   const a=live?.account?.data;
   const q=live?.ticks?.data;
@@ -110,7 +126,7 @@ export default function App() {
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.header}>
           <View>
-            <Text style={s.brand}>MOBILE SCALPER 2.0</Text>
+            <Text style={s.brand}>MOBILE SCALPER 2.1</Text>
             <Text style={s.sub}>Exness · Demo bağlantısı</Text>
           </View>
           <View style={s.pill}><Text style={s.pillText}>READ ONLY</Text></View>
@@ -134,8 +150,9 @@ export default function App() {
             placeholder="Server administratorunun verdiyi token"
             secureTextEntry
           />
-          <Btn title={loading ? "Yoxlanılır..." : "Exness Demo hesabına qoşul"} onPress={connect} disabled={loading} />
-          {loading ? <ActivityIndicator style={{ marginTop: 12 }} color="#58b9ff" /> : null}
+          <Btn title={loading ? "Yoxlanılır..." : "Exness Demo hesabına qoşul"} onPress={()=>connect()} disabled={loading||restoring} />
+          <View style={{marginTop:10}}><Btn title="Yadda saxlanmış girişi sil" onPress={forget} disabled={loading||restoring}/></View>
+          {loading||restoring ? <ActivityIndicator style={{ marginTop: 12 }} color="#58b9ff" /> : null}
         </Card>
 
         <Card title="Bağlantı statusu">

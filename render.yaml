@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: mobile-scalper-exness-readonly
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ACCESS_TOKEN
+        sync: false
+      - key: EXN_API_KEY
+        sync: false
+      - key: EXN_PRIVATE_KEY
+        sync: false
+      - key: EXN_ACCOUNT_ID
+        sync: false
+      - key: EXN_DISCOVERY_BASE_URL
+        sync: false

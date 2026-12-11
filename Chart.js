@@ -12,7 +12,7 @@ function Control({ label, onPress, selected, disabled }) {
   );
 }
 
-export default function Chart({ symbol, chart, quote, period, setPeriod, status }) {
+export default function Chart({ symbol, chart, quote, period, setPeriod, status, positions = [] }) {
   const [fullscreen, setFullscreen] = useState(false);
   const [zoom, setZoom] = useState(30);
   const [edge, setEdge] = useState(null);
@@ -39,8 +39,9 @@ export default function Chart({ symbol, chart, quote, period, setPeriod, status 
   };
 
   const prices = latest && quote ? [Number(quote.bid), Number(quote.ask)].filter(Number.isFinite) : [];
-  const high = Math.max(...shown.map(bar => bar.high), ...prices);
-  const low = Math.min(...shown.map(bar => bar.low), ...prices);
+  const levels = latest ? positions.filter(p=>p.instrument===symbol).flatMap(p=>[{price:Number(p.open_price),label:(p.direction||"").toUpperCase()+" "+p.volume+" lot",color:p.direction==="buy"?"#35d399":"#ef6464",key:p.position_id+"-entry"},{price:Number(p.stop_loss_price),label:"SL",color:"#f5a623",key:p.position_id+"-sl"}]).filter(p=>Number.isFinite(p.price)&&p.price>0) : [];
+  const high = Math.max(...shown.map(bar => bar.high), ...prices,...levels.map(p=>p.price));
+  const low = Math.min(...shown.map(bar => bar.low), ...prices,...levels.map(p=>p.price));
   const range = Math.max(high - low, 0.001);
   const plot = size.height - 26;
   const y = price => 12 + (high - price) / range * plot;
@@ -81,6 +82,7 @@ export default function Chart({ symbol, chart, quote, period, setPeriod, status 
                 );
               })}
               {prices.map((price, index) => <View key={index} style={[s.line, { top: y(price), backgroundColor: index ? "#ef6464" : "#58b9ff" }]} />)}
+              {levels.map(p=><View pointerEvents="none" key={p.key} style={[s.line,{top:y(p.price),height:2,backgroundColor:p.color}]}><Text style={{position:"absolute",right:2,bottom:2,color:p.color,fontSize:10,fontWeight:"bold",backgroundColor:"#0b1423"}}>{p.label} · {p.price.toFixed(3)}</Text></View>)}
             </View>
             <View style={s.axis}>
               {[0, 1, 2, 3, 4].map(index => (

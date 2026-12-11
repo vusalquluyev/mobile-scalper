@@ -1,6 +1,12 @@
+import Chart from "./Chart";
+import { Trading, apiRequest } from "./Trading";
 import * as SecureStore from "expo-secure-store";
 import React, { useState, useEffect } from "react";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+
+const DEFAULT_SERVER = "https://mobile-scalper-api.onrender.com";
+const TRUSTED_SERVER = (process.env.EXPO_PUBLIC_SCALPER_API_URL || DEFAULT_SERVER).replace(/\/+$/, "");
+const streamLabels = { idle: "Gözlənilir", connecting: "Qoşulur", subscribed: "Abunə aktivdir", live: "Canlı", disconnected: "Bağlantı kəsilib", error: "Axın xətası" };
 
 const Card = ({ title, children }) => (
   <View style={s.card}>
@@ -40,7 +46,7 @@ const Value = ({ label, value }) => (
 );
 
 export default function App() {
-  const [apiUrl, setApiUrl] = useState("https://mobile-scalper-api.onrender.com");
+  const [apiUrl, setApiUrl] = useState(TRUSTED_SERVER);
   const [appToken, setAppToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [restoring,setRestoring]=useState(true);
@@ -49,15 +55,14 @@ export default function App() {
 
   const [session,setSession]=useState(null);
   const [period,setPeriod]=useState(1);
-  const [zoom,setZoom]=useState(30);
-  const [bars,setBars]=useState([]);
+  const [chart, setChart] = useState(null);
   const [chartStatus,setChartStatus]=useState("");
   useEffect(()=>{
-    setBars([]);setChartStatus("");if(!session)return;
+    setChart(null);setChartStatus("");if(!session)return;
     let active=true,timer,controller;
     async function pollChart(){
       controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);
-      try{const r=await fetch(session.base+"/api/exness/candles?period="+period,{headers:{"X-App-Token":session.token},signal:controller.signal});const d=await r.json();if(!r.ok)throw Error(d.error||"Chart error");if(active){setBars(Array.isArray(d.candles)?d.candles.slice(-200):[]);setChartStatus(d.status);}}
+      try{const r=await fetch(session.base+"/api/exness/candles?period="+period,{headers:{"X-App-Token":session.token},signal:controller.signal});const d=await r.json();if(!r.ok)throw Error(d.error||"Chart error");if(active){setChart(d);setChartStatus("");}}
       catch(e){if(active)setChartStatus(e.message);}
       finally{clearTimeout(timeout);if(active)timer=setTimeout(pollChart,3000);}
     }pollChart();return()=>{active=false;clearTimeout(timer);controller?.abort();};
@@ -83,7 +88,7 @@ export default function App() {
   const connect = async (url=apiUrl,token=appToken) => {
     setSession(null);setLive(null);setLiveError("");
     const base = url.trim().replace(/\/+$/, "");
-    if (base !== "https://mobile-scalper-api.onrender.com") {
+    if (base !== TRUSTED_SERVER || !/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/.test(base)) {
       setNotice("Yalnız təsdiqlənmiş Mobile Scalper serverinə qoşulmaq olar.");
       return;
     }
@@ -96,19 +101,14 @@ export default function App() {
     setAccount(null);
     setNotice("Exness Demo hesabı yoxlanılır...");
     try {
-      const response = await fetch(base + "/api/exness/account", {
-        method: "GET",
-        headers: { "X-App-Token": token.trim(), "Accept": "application/json" }
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(data.error || "Server sorğunu qəbul etmədi (" + response.status + ").");
+      const data = await apiRequest({ base, token: token.trim() }, "/account");
+      if (data.mode !== "demo" || data.account?.is_demo !== true) {
+        throw new Error("4.0 serverində təsdiqlənmiş Demo hesabı tələb olunur.");
       }
-      if (!data.account) throw new Error("Server hesab məlumatı qaytarmadı.");
       setAccount(data.account);
-      setSession({base,token:token.trim()});
+      setSession({ base, token: token.trim(), symbol: data.symbol || "XAUUSD" });
       try { await SecureStore.setItemAsync("scalper.session",JSON.stringify({base,token:token.trim()})); } catch { setNotice("Qoşuldu, lakin token yadda saxlanmadı."); return; }
-      setNotice("Exness Demo hesabından məlumat uğurla oxundu. Yalnız oxuma rejimi aktivdir.");
+      setNotice("Exness Demo hesabı təsdiqləndi.");
     } catch (error) {
       setNotice(error.message || "Bağlantı alınmadı. Server ünvanını və server vəziyyətini yoxlayın.");
     } finally {
@@ -120,7 +120,7 @@ export default function App() {
     (async()=>{
       try {
         const raw=await SecureStore.getItemAsync("scalper.session");
-        if(raw){const saved=JSON.parse(raw);if(saved.base==="https://mobile-scalper-api.onrender.com"&&typeof saved.token==="string"){setApiUrl(saved.base);setAppToken(saved.token);await connect(saved.base,saved.token);}}
+        if(raw){const saved=JSON.parse(raw);if(saved.base===TRUSTED_SERVER&&typeof saved.token==="string"){setApiUrl(saved.base);setAppToken(saved.token);await connect(saved.base,saved.token);}}
       } catch {setNotice("Saxlanmış giriş oxunmadı.");}
       finally{setRestoring(false);}
     })();
@@ -140,10 +140,10 @@ export default function App() {
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.header}>
           <View>
-            <Text style={s.brand}>MOBILE SCALPER 3.1</Text>
+            <Text style={s.brand}>MOBILE SCALPER 4.0</Text>
             <Text style={s.sub}>Exness · Demo bağlantısı</Text>
           </View>
-          <View style={s.pill}><Text style={s.pillText}>READ ONLY</Text></View>
+          <View style={s.pill}><Text style={s.pillText}>DEMO</Text></View>
         </View>
 
         <Card title="Exness Demo bağlantısı">
@@ -174,9 +174,9 @@ export default function App() {
           {account ? (
             <View style={{ marginTop: 12 }}>
               <Value label="Hesab nömrəsi" value={account.account_id} />
-              <Value label="Hesab növü" value={account.account_name} />
+              <Value label="Hesab növü" value={account.account_type || account.account_name} />
               <Value label="Valyuta" value={settings.currency} />
-              <Value label="Leverage" value={settings.leverage} />
+              <Value label="Kredit çiyni" value={settings.leverage} />
               <Value label="Ticarət statusu" value={settings.trade_mode} />
               <Value label="Hesab icazəsi" value={settings.account_status} />
               <Value label="İcra rejimi" value={settings.execution_mode} />
@@ -186,40 +186,21 @@ export default function App() {
         </Card>
 
         {session ? <>
-        <Card title="XAUUSD · Canlı şam qrafiki">
-          <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:12}}>
-            {[1,5,15,30,60,240].map(p=><Pressable key={p} onPress={()=>setPeriod(p)} style={{padding:8,borderRadius:6,backgroundColor:p===period?"#1687bd":"#25334a"}}><Text style={{color:"#fff"}}>{p<60?"M"+p:"H"+p/60}</Text></Pressable>)}
-          </View>
-          <Text style={s.small}>BID · {chartStatus || "Gözlənilir"} · Yalnız bağlantıdan sonra toplanan şamlar</Text>
-          <View style={{flexDirection:"row",gap:8,marginBottom:8}}>
-            <Pressable onPress={()=>setZoom(z=>Math.max(10,z-10))} style={{padding:10,backgroundColor:"#25334a"}}><Text style={{color:"#fff"}}>＋</Text></Pressable>
-            <Pressable onPress={()=>setZoom(z=>Math.min(60,z+10))} style={{padding:10,backgroundColor:"#25334a"}}><Text style={{color:"#fff"}}>−</Text></Pressable>
-            <Text style={s.small}>{bars.length} şam · {zoom} şam/ekran</Text>
-          </View>
-          {bars.length>0?(()=>{
-            const shown=bars.slice(-zoom),bid=Number(q?.bid),ask=Number(q?.ask),valid=Number.isFinite(bid)&&Number.isFinite(ask)&&live?.ticks?.status==="live";
-            const hi=Math.max(...shown.map(b=>b.high),...(valid?[bid,ask]:[])),lo=Math.min(...shown.map(b=>b.low),...(valid?[bid,ask]:[])),range=Math.max(hi-lo,0.001);
-            const y=v=>12+(hi-v)/range*210;
-            return <><View style={{height:240,flexDirection:"row",backgroundColor:"#0b1423"}}>
-              <View style={{flex:1,position:"relative",flexDirection:"row",justifyContent:"flex-end"}}>
-              {[0,1,2,3,4].map(i=><View key={i} style={{position:"absolute",left:0,right:0,top:12+i*52.5,height:1,backgroundColor:"#25334a"}}/>)}
-              {shown.map(b=>{const color=b.close>=b.open?"#58b9ff":"#ef6464";return <View key={b.time} style={{width:(100/zoom)+"%",position:"relative"}}><View style={{position:"absolute",left:"48%",width:1,top:y(b.high),height:Math.max(1,y(b.low)-y(b.high)),backgroundColor:color}}/><View style={{position:"absolute",left:"20%",width:"60%",top:y(Math.max(b.open,b.close)),height:Math.max(2,Math.abs(y(b.open)-y(b.close))),backgroundColor:color}}/></View>})}
-              {valid?[{v:bid,c:"#58b9ff"},{v:ask,c:"#ef6464"}].map((p,i)=><View key={i} style={{position:"absolute",left:0,right:0,top:y(p.v),height:1,backgroundColor:p.c}}/>):null}
-              </View><View style={{width:68,position:"relative"}}>{[0,1,2,3,4].map(i=><Text key={i} style={{position:"absolute",top:5+i*52.5,right:2,color:"#aab8cc",fontSize:10}}>{(hi-range*i/4).toFixed(3)}</Text>)}</View>
-            </View><View style={{flexDirection:"row",justifyContent:"space-between"}}><Text style={s.small}>{new Date(shown[0].time).toLocaleTimeString()}</Text><Text style={s.small}>{new Date(shown[shown.length-1].time).toLocaleTimeString()}</Text></View><Text style={s.small}>BID: {q?.bid??"—"} · ASK: {q?.ask??"—"}</Text></>;
-          })():<Text style={s.notice}>İlk qiymət məlumatı gözlənilir.</Text>}
+        <Card title="Şam qrafiki">
+          <Chart symbol={session.symbol} key={session.base} chart={chart} quote={live?.ticks?.status === "live" ? q : null}
+            period={period} setPeriod={setPeriod} status={chartStatus} />
         </Card>
         <Card title="Canlı hesab məlumatları">
-          <Value label="Axın statusu" value={live?.account?.status || "Gözlənilir"} />
+          <Value label="Axın statusu" value={streamLabels[live?.account?.status] || "Gözlənilir"} />
           <Value label="Balans" value={a?.balance} />
-          <Value label="Equity" value={a?.equity} />
+          <Value label="Hesab kapitalı" value={a?.equity} />
           <Value label="Marja" value={a?.used_margin} />
           <Value label="Sərbəst marja" value={diff(a?.equity,a?.used_margin)} />
-          <Value label="Equity − balans" value={diff(a?.equity,a?.balance)} />
+          <Value label="Kapital − balans" value={diff(a?.equity,a?.balance)} />
           <Value label="Son yenilənmə" value={stamp(live?.account?.updatedAt)} />
         </Card>
-        <Card title="XAUUSD · GOLD">
-          <Value label="Axın statusu" value={live?.ticks?.status || "Gözlənilir"} />
+        <Card title={session.symbol}>
+          <Value label="Axın statusu" value={streamLabels[live?.ticks?.status] || "Gözlənilir"} />
           <Value label="BID · SELL" value={q?.bid} />
           <Value label="ASK · BUY" value={q?.ask} />
           <Value label="Spread (qiymət fərqi)" value={diff(q?.ask,q?.bid)} />
@@ -227,19 +208,9 @@ export default function App() {
           {liveError ? <Text style={s.notice}>{liveError}</Text>:null}
           <Btn title="Canlı məlumatı dayandır" onPress={()=>{setSession(null);setLive(null);}} />
         </Card>
+        <Trading session={session} Card={Card} Field={Field} Btn={Btn} Value={Value} styles={s} />
         </>:null}
-        <Card title="Təhlükəsizlik və rejim">
-          <View style={s.readOnlyNotice}>
-            <Text style={s.readOnlyTitle}>YALNIZ OXUMA REJİMİ</Text>
-            <Text style={s.small}>
-              Bu versiya yalnız hesab və bazar məlumatlarını oxuyur. BUY, SELL, sifariş açma, dəyişmə və bağlama endpoint-ləri tətbiqə əlavə edilməyib.
-            </Text>
-          </View>
-          <Text style={s.small}>
-            Qeyd: hesab məlumatlarının görünməsi API açarının, server ünvanının və imzanın düzgün qurulmasından asılıdır. Server konfiqurasiya edilmədən bu ekran brokerə qoşulmayacaq.
-          </Text>
-        </Card>
-        <Text style={s.footer}>Mobile Scalper · Exness Demo · Read-only preview</Text>
+        <Text style={s.footer}>Mobile Scalper 4.0 · Exness Demo</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -264,7 +235,5 @@ const s = StyleSheet.create({
   valueRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "#26354c" },
   valueLabel: { color: "#9eacc0", fontSize: 12, flex: 1 },
   value: { color: "#f2f6ff", fontSize: 12, fontWeight: "700", flex: 1, textAlign: "right" },
-  readOnlyNotice: { borderWidth: 1, borderColor: "#387a63", backgroundColor: "#102b28", padding: 12, borderRadius: 10, marginBottom: 12 },
-  readOnlyTitle: { color: "#75e0b3", fontWeight: "900", marginBottom: 8, fontSize: 12 },
   footer: { color: "#75869f", fontSize: 11, textAlign: "center", marginTop: 4 }
 });

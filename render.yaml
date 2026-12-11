@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: mobile-scalper-exness-readonly
+    name: mobile-scalper-exness-v4-demo
     runtime: node
     rootDir: backend
     buildCommand: npm install

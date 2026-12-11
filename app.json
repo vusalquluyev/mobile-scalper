@@ -2,7 +2,7 @@
   "expo": {
     "name": "Mobile Scalper",
     "slug": "mobile-scalper",
-    "version": "0.1.0",
+    "version": "4.0.0",
     "android": {
       "package": "com.mobile.scalper.demo"
     },

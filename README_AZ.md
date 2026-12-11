@@ -1,26 +1,28 @@
-# Mobile Scalper — Exness Demo read-only
+# Mobile Scalper 4.0 · Exness Demo
 
-Layihəyə Exness Trading API üçün yalnız oxuma icazəli backend əlavə edilib. Sifariş açmaq, dəyişmək, ləğv etmək və mövqe bağlamaq endpoint-ləri yoxdur.
+4.0 versiyası `v4-full` branch-indədir. 3.1 üçün `main` branch-indəki tətbiqdən və mövcud serverdən istifadə olunur.
 
-## Arxitektura
-- Android tətbiqi HTTPS vasitəsilə backend-ə və tətbiq tokeninə müraciət edir.
-- Backend Exness private signing key ilə Ed25519 imzası yaradır.
-- Backend Key Management DNS widget-indəki Gateway host vasitəsilə hesabın Access Point ünvanını tapır.
-- Hesab parametrləri yalnız GET /v1/configuration/accounts/{account_id}/account ilə oxunur.
+## Demo serverinin qurulması
 
-## Backend yerləşdirmə
-1. Render-də yeni Web Service yaradın; repoda olan render.yaml blueprint-dən istifadə etmək olar.
-2. backend/.env.example-dəki beş dəyişəni hostun Environment Variables bölməsində qurun. EXN_DISCOVERY_BASE_URL üçün Exness Key Management səhifəsində DNS widget-ində göstərilən Gateway hostunu dəqiq köçürün.
-3. APP_ACCESS_TOKEN üçün uzun təsadüfi token yaradın. Exness private key-i bu token kimi istifadə etməyin.
-4. Deploy edin və https://SERVER/health ünvanının ok:true qaytardığını yoxlayın.
+1. Exness Personal Area → Key Management bölməsində dəstəklənən Exness Demo hesabına aid Trading oxuma və ticarət icazələri olan açar yaradın. Serverə `backend/.env.example` faylındakı dəyişənləri gizli mühit dəyişənləri kimi verin. `APP_ACCESS_TOKEN` üçün ən azı 32 baytlıq təsadüfi dəyər seçin. `EXN_DISCOVERY_BASE_URL` üçün DNS widget-indəki Gateway HTTPS ünvanını istifadə edin.
+2. Node.js 20 və ya sonrakı versiyada `cd backend && npm install && npm start` işlədin. Render-də `v4-full` branch-indən ayrıca Web Service yaratmaq üçün `render.yaml` mövcuddur. Serveri HTTPS arxasında işlədin. `/health` prosesin işlədiyini göstərir. Broker hesabı tətbiqdən qoşularkən ayrıca yoxlanılır.
+3. Expo çalışdırılmadan və ya yığılmadan əvvəl `EXPO_PUBLIC_SCALPER_API_URL` dəyişənini 4.0 serverinin HTTPS ünvanına təyin edin. Bu ünvan tətbiqin etibar etdiyi serverdir. Tətbiq giriş tokenini qoşulma ekranında daxil edin. Uğurlu Demo yoxlamasından sonra token Expo SecureStore-da saxlanılır və növbəti açılışda yenidən yoxlanılır.
 
-## Android tətbiqi
-Tətbiqdə HTTPS server ünvanını və APP_ACCESS_TOKEN dəyərini daxil edin, sonra Exness Demo hesabına qoşul düyməsinə basın.
+Exness private key serverdə qalır. `EXN_INSTRUMENT` təyin edilmədikdə tətbiq XAUUSD istifadə edir. Hesabda alətin adı fərqlidirsə, Exness-in alət siyahısındakı dəqiq adı təyin edin.
 
-## Təhlükəsizlik
-- Exness private key-i APK-ya, GitHub-a, şəkilə və ya söhbətə qoymayın.
-- Real .env faylını Git-ə əlavə etməyin.
-- Yalnız demo hesabına məhdudlaşdırılmış API açarından istifadə edin.
-- Bu versiya read-only-dir; ticarət əməliyyatı göndərən marşrut yoxdur.
+## Qrafik və ticarət
 
-Backend şəxsi Exness məlumatları və Gateway hostu hostun gizli environment dəyişənləri ilə qurulmadan qoşulmayacaq.
+- M1, M5, M15, M30, H1 və H4 üçün Exness hesab limiti daxilində 500-dək tarixi BID şamı tələb edilir. Qrafik gələn canlı qiymətləri də göstərir. Tarix alınmayanda mövcud canlı şamlar və xəta göstərilir.
+- Qrafiki üfüqi sürüşdürün və ya oxlardan istifadə edin. `+` və `−` görünən şam sayını dəyişir. Tam ekran düyməsi qrafiki ayrıca açır.
+- BUY və SELL bazar əmrləridir. Stop Loss və Take Profit mütləq qiymətdir. Brokerin lot intervalı və qiymət dəqiqliyi serverdə yoxlanılır.
+- Hər ticarət sorğusundan əvvəl brokerdən `is_demo === true` və hesab nömrəsinin uyğunluğu tələb edilir. Tətbiq qəbul edilmiş əmri Exness yekun statusu gələnədək gözləmədə göstərir. Toplu bağlamada hər mövqenin sorğusu ayrıca göndərilir. Nəticə naməlumdursa, əmri təkrarlamazdan əvvəl aktiv mövqeləri və tarixçəni yoxlayın.
+- Tarixçə Exness limitlərinə uyğun olaraq son 30 günədək icra edilmiş əməliyyatları səhifələrlə göstərir.
+- Botun STOP idarəetməsi mövcuddur. Təsdiqlənmiş strategiya repozitoriyada olmadığı üçün START deaktivdir və server başlatma sorğusunu rədd edir.
+
+## Yoxlama
+
+`cd backend && npm test` ilə saxta broker cavabları üzərində inteqrasiya testlərini işlədin. Mobil paket üçün layihənin kökündə `npm install && npx expo export --platform android` işlədin. Canlı yoxlama ayrıca Exness Demo açarı və 4.0 HTTPS serveri tələb edir.
+
+- [Exness Trader API və OpenAPI sxemi](https://www.exness-api.com/reference/trading/exness-trader-api)
+- [Exness sorğularının imzalanması](https://www.exness-api.com/authentication/request-signing)
+- [Əmrlərin icra statusu və tarixçə](https://www.exness-api.com/trading/guides/runtime-semantics)

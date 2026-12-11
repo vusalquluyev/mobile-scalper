@@ -20,7 +20,7 @@ function signingKey(value) {
     if (pem.asymmetricKeyType !== "ed25519") throw Error("Ed25519 açarı tələb olunur.");
     return pem;
   }
-  const hex = key.replace(/^0x/i, "");
+  const hex = key.replace(/\s/g, "").replace(/^0x/i, "");
   if (!/^[a-f0-9]{128}$/i.test(hex)) throw Error("EXN_PRIVATE_KEY formatı yanlışdır.");
   return crypto.createPrivateKey({
     key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.from(hex.slice(0, 64), "hex")]),

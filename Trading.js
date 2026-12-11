@@ -216,7 +216,7 @@ export function Trading({ session, Card, Field, Btn, Value, styles }) {
         {deals.map(({ deal, event_time }) => (
           <Value key={deal.deal_id} label={[deal.instrument, dealLabels[deal.type] || deal.type, deal.direction?.toUpperCase()].filter(Boolean).join(" · ")}
             value={[new Date(event_time).toLocaleString("az-AZ"), deal.volume && deal.volume + " lot",
-              deal.profit && deal.profit.amount + " " + deal.profit.currency].filter(Boolean).join(" · ")} />
+              deal.profit?.amount != null && deal.profit.currency ? deal.profit.amount + " " + deal.profit.currency : null].filter(Boolean).join(" · ")} />
         ))}
         {!!cursor && <Btn title="Daha çox göstər" onPress={() => loadHistory(cursor)} disabled={historyBusy} />}
       </Card>

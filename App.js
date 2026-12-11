@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 
 const Card = ({ title, children }) => (
@@ -39,13 +39,33 @@ const Value = ({ label, value }) => (
 );
 
 export default function App() {
-  const [apiUrl, setApiUrl] = useState("");
+  const [apiUrl, setApiUrl] = useState("https://mobile-scalper-api.onrender.com");
   const [appToken, setAppToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [account, setAccount] = useState(null);
   const [notice, setNotice] = useState("Exness Demo server bağlantısı hələ qurulmayıb.");
 
+  const [session,setSession]=useState(null);
+  const [live,setLive]=useState(null);
+  const [liveError,setLiveError]=useState("");
+  useEffect(()=>{
+    if(!session)return;
+    let active=true,timer,controller;
+    async function poll(){
+      controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),20000);
+      try{
+        const r=await fetch(session.base+"/api/exness/live",{headers:{"X-App-Token":session.token},signal:controller.signal});
+        const d=await r.json();
+        if(!r.ok)throw Error(d.error||"HTTP "+r.status);
+        if(active){setLive(d);setLiveError("");}
+      }catch(e){if(active){setLive(null);setLiveError(e.message);}}
+      finally{clearTimeout(timeout);if(active)timer=setTimeout(poll,2000);}
+    }
+    poll();return()=>{active=false;clearTimeout(timer);controller?.abort();};
+  },[session]);
   const connect = async () => {
+    setSession(null);setLive(null);setLiveError("");
     const base = apiUrl.trim().replace(/\/+$/, "");
     if (!/^https:\/\//i.test(base)) {
       setNotice("Server ünvanı https:// ilə başlamalıdır.");
@@ -70,6 +90,7 @@ export default function App() {
       }
       if (!data.account) throw new Error("Server hesab məlumatı qaytarmadı.");
       setAccount(data.account);
+      setSession({base,token:appToken.trim()});
       setNotice("Exness Demo hesabından məlumat uğurla oxundu. Yalnız oxuma rejimi aktivdir.");
     } catch (error) {
       setNotice(error.message || "Bağlantı alınmadı. Server ünvanını və server vəziyyətini yoxlayın.");
@@ -79,13 +100,17 @@ export default function App() {
   };
 
   const settings = account?.settings || {};
+  const a=live?.account?.data;
+  const q=live?.ticks?.data;
+  const diff=(x,y)=>x!=null&&y!=null&&Number.isFinite(Number(x)-Number(y))?(Number(x)-Number(y)).toFixed(2):null;
+  const stamp=t=>t?new Date(t).toLocaleTimeString():null;
 
   return (
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.header}>
           <View>
-            <Text style={s.brand}>MOBILE SCALPER</Text>
+            <Text style={s.brand}>MOBILE SCALPER 2.0</Text>
             <Text style={s.sub}>Exness · Demo bağlantısı</Text>
           </View>
           <View style={s.pill}><Text style={s.pillText}>READ ONLY</Text></View>
@@ -129,11 +154,31 @@ export default function App() {
           ) : null}
         </Card>
 
+        {session ? <>
+        <Card title="Canlı hesab məlumatları">
+          <Value label="Axın statusu" value={live?.account?.status || "Gözlənilir"} />
+          <Value label="Balans" value={a?.balance} />
+          <Value label="Equity" value={a?.equity} />
+          <Value label="Marja" value={a?.used_margin} />
+          <Value label="Sərbəst marja" value={diff(a?.equity,a?.used_margin)} />
+          <Value label="Equity − balans" value={diff(a?.equity,a?.balance)} />
+          <Value label="Son yenilənmə" value={stamp(live?.account?.updatedAt)} />
+        </Card>
+        <Card title="XAUUSD · GOLD">
+          <Value label="Axın statusu" value={live?.ticks?.status || "Gözlənilir"} />
+          <Value label="BID · SELL" value={q?.bid} />
+          <Value label="ASK · BUY" value={q?.ask} />
+          <Value label="Spread (qiymət fərqi)" value={diff(q?.ask,q?.bid)} />
+          <Value label="Son yenilənmə" value={stamp(live?.ticks?.updatedAt)} />
+          {liveError ? <Text style={s.notice}>{liveError}</Text>:null}
+          <Btn title="Canlı məlumatı dayandır" onPress={()=>{setSession(null);setLive(null);}} />
+        </Card>
+        </>:null}
         <Card title="Təhlükəsizlik və rejim">
           <View style={s.readOnlyNotice}>
             <Text style={s.readOnlyTitle}>YALNIZ OXUMA REJİMİ</Text>
             <Text style={s.small}>
-              Bu versiyada balans və hesab parametrlərini oxumaqdan başqa heç bir əməliyyat yoxdur. BUY, SELL, sifariş açma, dəyişmə və bağlama endpoint-ləri tətbiqə əlavə edilməyib.
+              Bu versiya yalnız hesab və bazar məlumatlarını oxuyur. BUY, SELL, sifariş açma, dəyişmə və bağlama endpoint-ləri tətbiqə əlavə edilməyib.
             </Text>
           </View>
           <Text style={s.small}>

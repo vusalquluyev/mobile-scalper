@@ -48,6 +48,19 @@ export default function App() {
   const [notice, setNotice] = useState("Exness Demo server bağlantısı hələ qurulmayıb.");
 
   const [session,setSession]=useState(null);
+  const [period,setPeriod]=useState(1);
+  const [bars,setBars]=useState([]);
+  const [chartStatus,setChartStatus]=useState("");
+  useEffect(()=>{
+    setBars([]);setChartStatus("");if(!session)return;
+    let active=true,timer,controller;
+    async function pollChart(){
+      controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);
+      try{const r=await fetch(session.base+"/api/exness/candles?period="+period,{headers:{"X-App-Token":session.token},signal:controller.signal});const d=await r.json();if(!r.ok)throw Error(d.error||"Chart error");if(active){setBars(Array.isArray(d.candles)?d.candles.slice(-30):[]);setChartStatus(d.status);}}
+      catch(e){if(active)setChartStatus(e.message);}
+      finally{clearTimeout(timeout);if(active)timer=setTimeout(pollChart,3000);}
+    }pollChart();return()=>{active=false;clearTimeout(timer);controller?.abort();};
+  },[session,period]);
   const [live,setLive]=useState(null);
   const [liveError,setLiveError]=useState("");
   useEffect(()=>{
@@ -126,7 +139,7 @@ export default function App() {
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.header}>
           <View>
-            <Text style={s.brand}>MOBILE SCALPER 2.1</Text>
+            <Text style={s.brand}>MOBILE SCALPER 3.0</Text>
             <Text style={s.sub}>Exness · Demo bağlantısı</Text>
           </View>
           <View style={s.pill}><Text style={s.pillText}>READ ONLY</Text></View>
@@ -172,6 +185,19 @@ export default function App() {
         </Card>
 
         {session ? <>
+        <Card title="XAUUSD · Canlı şam qrafiki">
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,marginBottom:12}}>
+            {[1,5,15,30,60,240].map(p=><Pressable key={p} onPress={()=>setPeriod(p)} style={{padding:8,borderRadius:6,backgroundColor:p===period?"#1687bd":"#25334a"}}><Text style={{color:"#fff"}}>{p<60?"M"+p:"H"+p/60}</Text></Pressable>)}
+          </View>
+          <Text style={s.small}>BID · {chartStatus || "Gözlənilir"} · Yalnız bağlantıdan sonra toplanan şamlar</Text>
+          {bars.length>0?(()=>{
+            const hi=Math.max(...bars.map(b=>b.high)),lo=Math.min(...bars.map(b=>b.low)),range=Math.max(hi-lo,0.001);
+            const y=v=>8+(hi-v)/range*174;
+            return <><Text style={s.small}>{hi.toFixed(3)}</Text><View style={{height:190,flexDirection:"row",backgroundColor:"#0b1423"}}>
+              {bars.map(b=>{const color=b.close>=b.open?"#58b9ff":"#ef6464";return <View key={b.time} style={{flex:1,position:"relative"}}><View style={{position:"absolute",left:"48%",width:1,top:y(b.high),height:Math.max(1,y(b.low)-y(b.high)),backgroundColor:color}}/><View style={{position:"absolute",left:"20%",width:"60%",top:y(Math.max(b.open,b.close)),height:Math.max(2,Math.abs(y(b.open)-y(b.close))),backgroundColor:color}}/></View>})}
+            </View><Text style={s.small}>{lo.toFixed(3)} · Son şam: {new Date(bars[bars.length-1].time).toLocaleTimeString()}</Text></>;
+          })():<Text style={s.notice}>İlk qiymət məlumatı gözlənilir.</Text>}
+        </Card>
         <Card title="Canlı hesab məlumatları">
           <Value label="Axın statusu" value={live?.account?.status || "Gözlənilir"} />
           <Value label="Balans" value={a?.balance} />
